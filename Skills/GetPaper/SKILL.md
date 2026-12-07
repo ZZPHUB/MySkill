@@ -3,8 +3,9 @@ name: GetPaper
 description: >
   Use when the user wants to find, download, and archive academic papers with
   their real browser. Searches Google Scholar, ScienceDirect, arXiv, Web of
-  Science, CNKI or Wanfang through the browse MCP, lets the user choose papers
-  with the question tool, downloads PDFs to /tmp/GetPaper/<run>/ using the
+  Science, CNKI or Wanfang through the browse MCP, shows the candidate table
+  directly in chat, uses a short question only to collect the selected numbers,
+  downloads PDFs to /tmp/GetPaper/<run>/ using the
   browser session (including DUT institutional access), proposes a Zotero
   collection, and creates items with PDF attachments through the Zotero local
   API. Trigger on: "找文献", "搜论文", "下载论文", "文献调研", "帮我找几篇关于…",
@@ -14,8 +15,9 @@ description: >
 
 # GetPaper：浏览器找文献 → 选择 → 下载 → Zotero 归档
 
-把“多源检索 → 合并去重 → 让用户勾选 → 用真实浏览器会话下载 PDF →
-读取 Zotero 分类树给出归档建议 → 用户确认 → 建条目并上传附件”做成可重复流程。
+把“多源检索 → 合并去重 → 普通消息展示结果表 → 用户选编号 → 用真实浏览器
+会话下载 PDF → 读取 Zotero 分类树给出归档建议 → 用户确认 → 建条目并上传
+附件”做成可重复流程。
 
 ## 命名约定
 
@@ -120,26 +122,33 @@ Code Mode 下是 `tools.browse.navigate`、`tools.browse.eval` 等，普通模�
    结果表标注“已在库”/“已有 PDF”。
 3. 每篇补齐：标题、作者、年份、期刊/会议、引用数、来源、访问状态
    （OA / DUT 可访问 / 需登录 / 未确认）、Zotero 状态。
-4. 默认只展示前 10 篇；用户要更多再翻页。
+4. 默认只展示前 10 篇；用户要更多再翻页或分批。
+5. **结果表直接发普通消息**，利用聊天里的 Markdown 渲染；不要放进
+   `question` 弹窗。表格至少包含：
 
-### 4. 第一次 `question`：让用户选要下载的文献
+   | # | 标题 | 作者 | 年份 | 期刊/会议 | 引用 | 来源 | 访问 | Zotero |
+   |---|---|---|---|---|---|---|---|---|
+   | 1 | [Multi-GPU SPH …](https://doi.org/…) | Chen et al. | 2024 | Ocean Engineering | 12 | Scholar | OA | 新 |
 
-用 `question` 工具，一个多选题，每篇一个选项；问题正文放紧凑表格。
+   - 标题做成链接；没有 DOI 时用出版社/arXiv 页面。
+   - `#` 是后续选择用的编号，必须在整轮对话里保持稳定。
+   - 超过 10 篇时先发前 10 篇，并说明“还有 N 篇，回复 `more` 查看”。
+
+### 4. 第一次选择：让用户选要下载的文献
+
+**先发送上一步的结果表**，确认它已经作为普通消息出现在聊天里。然后
+用 `question` 只收集编号，不在弹窗里重复论文信息：
 
 ```text
 question({
   questions: [{
-    question: "找到 10 篇候选文献，选择要下载的（可多选）：\n\n" +
-      "| # | 标题 | 年份/期刊 | 引用 | 访问 | Zotero |\n" +
-      "|---|---|---|---|---|---|\n" +
-      "| 1 | … | 2024/… | 12 | OA | 新 |\n" +
-      "| 2 | … | 2023/… | 48 | DUT | 已在库 |\n",
+    question: "请选择要下载的文献编号（可多选）。",
     header: "选择文献",
     multiple: true,
     options: [
-      { label: "1. Chen 2024 — Multi-GPU SPH", description: "Ocean Engineering · DUT 可访问 · 引用 12" },
-      { label: "2. …", description: "…" },
-      { label: "全部下载", description: "下载上面全部 N 篇；与单项同时选时以“全部”为准" }
+      { label: "1", description: "Chen 2024 · OA" },
+      { label: "2", description: "Morikawa 2026 · DUT" },
+      { label: "全部下载", description: "下载上表全部 N 篇" }
     ]
   }]
 })
@@ -147,8 +156,15 @@ question({
 
 规则：
 
-- 选项标签用 `序号. 第一作者 年份 — 短标题`，不要把整段摘要塞进标签。
-- 选项描述写“期刊/会议 · 访问状态 · 引用数 · 是否已在库”。
+- `question` 的正文和选项只放短纯文本；**不要放 Markdown 表格、链接、
+  代码块、摘要**，弹窗不渲染 Markdown。
+- 选项标签只用编号或 `编号 · 第一作者 年份`；描述只写短状态。
+- 表格里的标题、作者、期刊、引用、访问状态以聊天里的结果表为准；
+  弹窗只负责收集编号。
+- 用户直接在聊天里回复编号（如 `1,3,5`、`all`）时，按文字处理，
+  不要再弹一次。
+- 如果用户明确说“不要弹窗”或“直接回复编号”，就不调用 `question`，
+  直接发一句“请回复编号”即可。
 - 超过 10 篇就分两轮，或先只给前 10 篇。
 - 用户选“全部下载”就下载全部；只选部分就只下载选中的。
 - 用户改口/补充条件时，重新确认一次，不要猜。
@@ -364,29 +380,34 @@ python3 "$SKILL_DIR/Scripts/ZoteroArchive.py" suggest --meta "$RUN_DIR/meta-1.js
   避免 `GPU`/`gpu` 两套。
 - 同一批论文可能分到不同分类，不要为了省事全塞一个。
 
-### 7. 第二次 `question`：确认归档位置
+### 7. 第二次确认：归档位置
 
-展示“论文 → 建议分类路径 + 标签 + 理由”的紧凑表格，然后问：
+**先在普通消息里展示归档建议表**（Markdown 在聊天里渲染）：
+
+| # | 论文 | 建议分类 | 标签 | 理由 |
+|---|---|---|---|---|
+| 1 | Multi-GPU SPH … | Research/Fields/SPH/Technique/GPU/Multi-GPU | SPH, GPU, multi-GPU | 该分类已有 8 篇同类 |
+| 2 | … | … | … | … |
+| 3 | 已在库（4CDICFUK） | 建议跳过 | — | 已有 PDF，可补挂 |
+
+然后用 `question` 只问动作，不重复表格：
 
 ```text
 question({
   questions: [{
-    question: "下载完成。建议归档位置：\n\n" +
-      "1. Multi-GPU SPH … → Research/Fields/SPH/Technique/GPU/Multi-GPU\n" +
-      "   理由：主题是 multi-GPU SPH，该分类已有 8 篇同类；标签：SPH, GPU, multi-GPU\n" +
-      "2. … → …\n" +
-      "3. 已在库（4CDICFUK），建议把 PDF 补挂到已有条目\n",
+    question: "归档建议见上表，请选择下一步。",
     header: "归档确认",
     multiple: false,
     options: [
-      { label: "同意全部", description: "按建议创建条目并上传 PDF" },
-      { label: "逐篇调整", description: "你指定要改的编号和新分类" },
-      { label: "先不归档", description: "PDF 留在 /tmp/GetPaper 批次目录，不写 Zotero" }
+      { label: "同意全部", description: "按上表创建条目/补挂/跳过" },
+      { label: "逐篇调整", description: "你指定编号和新分类" },
+      { label: "先不归档", description: "PDF 留在 /tmp/GetPaper 批次目录" }
     ]
   }]
 })
 ```
 
+- `question` 里不要放分类路径表格、链接或长理由；这些都在上一条普通消息里。
 - 用户选“逐篇调整”时，再问一次具体编号/分类；不要自作主张。
 - 用户选“先不归档”就停，报告 PDF 路径。
 - 用户可能只同意部分；按用户说的做。
@@ -452,9 +473,14 @@ kill "$(python3 -c "import json; print(json.load(open('$RUN_DIR/sink.json'))['pi
 
 ## `question` 使用纪律
 
-- 下载前必须问一次（选文献）；归档前必须问一次（选分类）。
-- 不要用普通文本代替 `question` 让用户“回复编号”，除非 `question` 工具不可用。
-- 选项要能独立看懂；把长表格放在 `question` 正文，不要塞进选项标签。
+- 下载前必须确认一次（选文献）；归档前必须确认一次（选分类）。
+- **长信息先发普通消息**：论文结果表、归档建议表、失败清单等必须用普通
+  回复展示，利用聊天里的 Markdown 渲染。
+- `question` 弹窗不渲染 Markdown：正文和选项里不要放表格、链接、代码块、
+  多行 Markdown；只放一句纯文本和短标签。
+- 选项标签用编号或 `编号 · 第一作者 年份`，描述用短纯文本；详细信息放在
+  上一条普通消息里。
+- 用户直接在聊天里回复编号或决定时，按用户的文字执行，不要再弹一次。
 - 用户选择与建议不一致时，以用户为准；不要争辩。
 
 ## 硬性规则

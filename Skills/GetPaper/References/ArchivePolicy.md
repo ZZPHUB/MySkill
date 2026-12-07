@@ -3,6 +3,9 @@
 GetPaper 的归档目标是“放进去以后还能找到”，不是“随便找个分类塞进去”。
 本文件给出判断规则、当前库结构提示和 `question` 模板。
 
+> 展示纪律：论文结果表和归档建议表先用普通消息展示（Markdown 在聊天里
+> 渲染）；`question` 弹窗只收集编号或动作，不放表格、链接和长文本。
+
 ## 1. 先读库，再建议
 
 每次归档前必须重新读分类树（用户会调整分类）：
@@ -158,20 +161,25 @@ python3 Scripts/ZoteroArchive.py attach \
 
 ### 6.1 选要下载的文献
 
+先在普通消息里展示候选表（作为普通 Markdown 消息发送，不要包在代码块里）：
+
+| # | 标题 | 作者 | 年份 | 期刊/会议 | 引用 | 来源 | 访问 | Zotero |
+|---|---|---|---|---|---|---|---|---|
+| 1 | [Multi-GPU SPH …](https://doi.org/…) | Morikawa et al. | 2026 | CMAME | 3 | Scholar | DUT | 新 |
+| 2 | [GPU SPH …](https://doi.org/…) | Chen et al. | 2024 | Ocean Engineering | 12 | arXiv | OA | 新 |
+
+然后用 `question` 只收集编号：
+
 ```text
 question({
   questions: [{
-    question: "找到 10 篇候选文献，选择要下载的（可多选）：\n\n" +
-      "| # | 标题 | 年份/期刊 | 引用 | 访问 | Zotero |\n" +
-      "|---|---|---|---|---|---|\n" +
-      "| 1 | Multi-GPU SPH … | 2026/CMAME | 3 | DUT | 新 |\n" +
-      "| 2 | GPU SPH … | 2024/OE | 12 | OA | 新 |\n",
+    question: "请选择要下载的文献编号（可多选）。",
     header: "选择文献",
     multiple: true,
     options: [
-      { label: "1. Morikawa 2026 — Multi-GPU SPH", description: "CMAME · DUT 可访问 · 引用 3" },
-      { label: "2. Chen 2024 — GPU SPH", description: "Ocean Engineering · OA · 引用 12" },
-      { label: "全部下载", description: "下载上面全部 N 篇" }
+      { label: "1", description: "Morikawa 2026 · DUT" },
+      { label: "2", description: "Chen 2024 · OA" },
+      { label: "全部下载", description: "下载上表全部 N 篇" }
     ]
   }]
 })
@@ -179,19 +187,24 @@ question({
 
 ### 6.2 归档确认
 
+先在普通消息里展示归档建议表（作为普通 Markdown 消息发送，不要包在代码块里）：
+
+| # | 论文 | 建议分类 | 标签 | 理由 |
+|---|---|---|---|---|
+| 1 | Multi-GPU SPH … | Research/Fields/SPH/Technique/GPU/Multi-GPU | SPH, GPU, multi-GPU | 该分类已有 8 篇同类 |
+| 2 | Ship-ice SPH … | Research/Fields/SPH/Technique/FSI/Ship | SPH, ice, ship | 该分类已有 17 篇 |
+| 3 | 已在库（ABCD2345） | 跳过 | — | 已有 PDF |
+
+然后用 `question` 只问动作：
+
 ```text
 question({
   questions: [{
-    question: "下载完成。建议归档位置：\n\n" +
-      "1. Multi-GPU SPH … → Research/Fields/SPH/Technique/GPU/Multi-GPU\n" +
-      "   理由：主题是 multi-GPU SPH，该分类已有 8 篇同类；标签：SPH, GPU, multi-GPU\n" +
-      "2. Ship-ice SPH … → Research/Fields/SPH/Technique/FSI/Ship\n" +
-      "   理由：船冰耦合，该分类已有 17 篇；标签：SPH, ice, ship\n" +
-      "3. 已在库（ABCD2345），已有 PDF → 建议跳过\n",
+    question: "归档建议见上表，请选择下一步。",
     header: "归档确认",
     multiple: false,
     options: [
-      { label: "同意全部", description: "按建议创建条目/补挂/跳过" },
+      { label: "同意全部", description: "按上表创建条目/补挂/跳过" },
       { label: "逐篇调整", description: "你指定编号和新分类" },
       { label: "先不归档", description: "PDF 留在 /tmp/GetPaper 批次目录" }
     ]
