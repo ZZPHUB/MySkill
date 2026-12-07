@@ -11,6 +11,9 @@ MySkill/
 ├── Scripts/
 │   └── RestoreSkills.sh
 └── Skills/
+    ├── AskAgain/
+    │   ├── SKILL.md
+    │   └── Scripts/
     ├── GetPaper/
     │   ├── SKILL.md
     │   ├── References/
@@ -23,6 +26,7 @@ MySkill/
 
 | Skill | 用途 |
 |---|---|
+| `AskAgain` | 误关 question 后，按原问题和选项重新弹出 |
 | `GetPaper` | 用真实浏览器检索、下载论文并归档到 Zotero |
 | `ReadPaper` | 读论文并生成带原文页码索引的 Zotero 中文笔记 |
 
@@ -59,6 +63,7 @@ cd ~/Workspace/MySkill
 
 ```sh
 mkdir -p ~/.config/opencode/skills
+ln -s ~/Workspace/MySkill/Skills/AskAgain ~/.config/opencode/skills/AskAgain
 ln -s ~/Workspace/MySkill/Skills/GetPaper ~/.config/opencode/skills/GetPaper
 ln -s ~/Workspace/MySkill/Skills/ReadPaper ~/.config/opencode/skills/ReadPaper
 ```
