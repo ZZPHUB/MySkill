@@ -55,6 +55,26 @@ description: >
 4. 大连理工大学机构访问：在浏览器里已登录学校图书馆/数据库，或处在校园网/VPN。
    不要求用户把账号密码发给 agent。
 
+## 反爬与机器人检测（硬性中断）
+
+任何来源出现机器人检测、CAPTCHA、滑块、`unusual traffic`、
+`Verify you are human`、Cloudflare/挑战页，或 403/429 且页面提示异常请求时：
+
+1. **立即停止本轮找文献流程**：不再搜索、翻页、打开新来源或发起下载。
+2. 保留当前标签页和 URL，不要关闭、不要循环刷新。
+3. 用普通消息通知用户，说明：
+   - 来源和 URL；
+   - 页面提示/检测类型；
+   - 已完成到哪一步、停在哪一步。
+4. 等用户决定：手动完成验证后继续、换来源、或取消。
+5. 只有用户明确说继续后，才从停下的步骤恢复；最多重试一次。
+6. 禁止换 UA/IP/代理、切换账号、绕过验证，或自动改用其他来源。
+
+登录页和付费墙不等于机器人检测；只有出现验证/拦截提示时才按本节中断。
+用户同意手动处理后，再用 `handoff` 请其完成验证；handoff 结束后只继续
+当前步骤，不自动扩大范围。这条规则优先于下文所有“重试 / handoff /
+换来源”的建议。
+
 ## 工作流
 
 ### 0. 建运行目录
@@ -97,7 +117,7 @@ Code Mode 下是 `tools.browse.navigate`、`tools.browse.eval` 等，普通模�
 | arXiv | 预印本、稳定 PDF | 英文默认开 |
 | Web of Science | 高质量索引、引用筛选、DUT OpenURL 全文链接 | 用户要“高质量/综述/引用分析”时开 |
 | CNKI（oversea） | 中文期刊、学位论文 | 中文查询默认开 |
-| 万方 | 中文补充 | 中文查询默认开；滑块验证需 handoff |
+| 万方 | 中文补充 | 中文查询默认开；滑块/验证码时停止并通知 |
 
 用户点名某个网站时以用户为准。检索后在结果表里注明“来源”。
 
@@ -218,8 +238,9 @@ async () => {
 - 跨域 URL：先把标签页导航到 PDF URL，等 PDF 查看器打开，再
   `fetch(location.href, {credentials:"include"})`。PDF 查看器页面里
   `document.contentType === "application/pdf"` 时就可以取。
-- 返回 `ok: false` 且 `ct` 是 `text/html`：多半是登录/付费墙/反爬页，
-  不要重试循环；走 handoff 或标记失败。
+- 返回 `ok: false` 且 `ct` 是 `text/html`：如果是登录页/付费墙，标记
+  `needs_login`/`paywalled`；如果是验证码/机器人检测，立即按“反爬与机器人
+  检测”停止并通知用户，不要重试循环。
 - 返回 `ok: true` 后，用 `sink.log` 和 `ls -l "$RUN_DIR"` 确认文件存在，
   且大小与 `len` 一致。
 
@@ -245,8 +266,10 @@ async () => {
    ```
    `ct === "application/pdf"` 就执行 5.2 的 fetch，`pdfUrl` 用
    `location.href`。签名 URL 有效期约 300 秒，拿到后立刻取。
-5. 如果 12 秒后仍是 HTML 或出现验证码：`handoff` 让用户处理，再重试一次；
-   不要连续刷新。
+5. `crasolve` 正常会自动通过；如果出现验证码、`Verify you are human`、
+   Cloudflare 拦截或其他机器人检测，立即按“反爬与机器人检测”停止并通知
+   用户，不要重试。若只是普通登录/付费墙页，标记 `needs_login`/
+   `paywalled`，不要当 PDF 入库。
 
 **Web of Science（已实测）**
 
@@ -293,8 +316,8 @@ async () => {
    })
    ```
 2. `pdf` 有值（[PDF]）就直接 fetch；否则打开 `link` 出版社页面，走通用流程。
-3. 出现 CAPTCHA 或 “unusual traffic”：停止，`handoff` 让用户处理，或改用
-   WoS/arXiv，不要反复请求。
+3. 出现 CAPTCHA、“unusual traffic”或 Google 的机器人检测页：立即按
+   “反爬与机器人检测”停止并通知用户；不要重试，也不要自动改用其他来源。
 
 **arXiv**
 
@@ -341,8 +364,10 @@ async () => {
     .replace(/\s+/g, " ").trim();
   ```
 - CNKI/万方下载通常要登录或有滑块验证：
-  - 滑块：`handoff("请拖动滑块完成验证，然后点 Continue。", tab)`。
-  - 登录：`handoff("请用大连理工大学账号登录 CNKI/万方，然后点 Continue。", tab)`。
+  - 滑块/验证码/机器人检测：立即按“反爬与机器人检测”停止并通知用户；
+    用户同意手动处理后，再
+    `handoff("请拖动滑块完成验证，然后点 Continue。", tab)`。
+  - 普通登录：`handoff("请用大连理工大学账号登录 CNKI/万方，然后点 Continue。", tab)`。
 - 登录后仍拿不到 PDF：标记“需手动下载”，给 DOI/链接，不要绕过。
 
 #### 5.4 失败处理
@@ -490,6 +515,8 @@ kill "$(python3 -c "import json; print(json.load(open('$RUN_DIR/sink.json'))['pi
 - 不伪造 DOI、作者、年份、期刊、页码、摘要。
 - 不直接改 `zotero.sqlite`；只用本地 API。
 - 不把 HTML/验证码页/截断文件当成 PDF 入库。
+- 遇到机器人检测/验证码/挑战页：立即停止并通知用户；不重试、不绕过、
+  不自动换来源。
 - 不静默跳过用户选中的论文；失败要逐篇报告。
 - 不在用户没确认前写入 Zotero。
 - 不重复入库；先查重，再决定新建/补挂/跳过。

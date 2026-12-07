@@ -59,13 +59,15 @@ S Long, KKL Wong, X Fan, X Guo, C Yang - Frontiers in Physics, 2023 - frontiersi
 - 第二个 ` - ` 后是出版社/站点。
 - `pdf` 只有结果带 `[PDF]` 时才有；没有就打开 `link` 走出版社流程。
 
-### 2.3 CAPTCHA
+### 2.3 CAPTCHA / 机器人检测
 
-出现 `unusual traffic`、`#gs_captcha_f` 或验证码：
+出现 `unusual traffic`、`#gs_captcha_f`、`Verify you are human` 或验证码：
 
-1. 停止请求，不要循环刷新。
-2. `handoff(tab, "请在页面完成 Google 验证，然后点 Continue。")`
-3. 完成后最多重试一次；仍失败就改用 WoS/arXiv/ScienceDirect。
+1. **立即停止本轮找文献流程**，不要循环刷新，不要自动换来源。
+2. 用普通消息通知用户：来源、URL、检测类型、当前进度。
+3. 等用户决定；用户同意手动处理后，再
+   `handoff(tab, "请在页面完成 Google 验证，然后点 Continue。")`。
+4. 验证完成后只重试当前页一次；仍失败就停下等用户指示。
 
 ## 3. arXiv
 
@@ -149,7 +151,9 @@ browse_wait_for({ tab, ms: 10000, selector: "body" })
 
 - `ct === "application/pdf"`：`location.href` 已经是
   `pdf.sciencedirectassets.com` 的签名 URL，立刻 fetch + POST 到 sink。
-- 还是 `text/html` 且 URL 带 `crasolve`：再等 5 秒；仍不行就 handoff。
+- 还是 `text/html` 且 URL 带 `crasolve`：正常挑战会自动通过，再等 5 秒；
+  如果出现验证码、`Verify you are human`、Cloudflare 拦截，或 5 秒后仍停在
+  挑战页，立即停止并通知用户，不要重试。
 - `View PDF` 链接不存在：说明没有权限，标记 `paywalled`，不要硬试。
 
 签名 URL 约 300 秒过期；不要在拿到后先做别的事。
@@ -234,6 +238,8 @@ CNKI 会在标题里插入零宽/格式字符干扰抓取，解析后必须清�
 - 结果页左侧有 “Academic Journals / Theses & Dissertations” 等类型计数。
 - 摘要页里找 “Download” / “PDF下载” 按钮；未登录会跳登录。
 - 下载通常需要 DUT 登录或机构漫游：用 `handoff`，不要尝试绕过。
+- 如果出现验证码、滑块或机器人检测，按“反爬与机器人检测”先停止并通知
+  用户，不要自动重试。
 
 ## 7. 万方
 
@@ -243,7 +249,8 @@ https://s.wanfangdata.com.cn/paper?q=<urlencoded>
 
 本机常见情况：跳转到 `/verify?ip=...`，要求拖动滑块。
 
-- 用 `handoff(tab, "请拖动滑块完成万方验证，然后点 Continue。")`。
+- 滑块/验证码/机器人检测：立即停止并通知用户；用户同意手动处理后，再
+  `handoff(tab, "请拖动滑块完成万方验证，然后点 Continue。")`。
 - 验证后重新导航到检索 URL。
 - 下载同样可能需要登录；按 CNKI 的规则处理。
 
@@ -416,14 +423,14 @@ python3 "$SKILL_DIR/Scripts/ZoteroArchive.py" meta --title "<标题>" --out "$RU
 
 | 现象 | 原因 | 处理 |
 |---|---|---|
-| fetch 返回 `text/html` | 登录页/付费墙/挑战页 | handoff 或标记 paywalled |
+| fetch 返回 `text/html` | 登录页/付费墙/挑战页 | 登录/付费墙标记；验证码/机器人页立即停止并通知 |
 | `TypeError: Failed to fetch` | CSP 拦 localhost | 用第 9 节 base64 兜底 |
-| ScienceDirect 一直 `crasolve` | 挑战未过 | 再等 5 秒，或 handoff |
+| ScienceDirect 一直 `crasolve` | 挑战未过 | 验证码/拦截则立即停止并通知；普通挑战再等 5 秒 |
 | 点 PDF 弹出保存对话框 | Chrome 下载前询问 | 不用下载管理器；改 fetch 或 handoff |
 | PDF 只有 1 页/很小 | 预览版或截断 | 检查 `sink.log` 的字节数；重新取 |
-| Scholar 429/CAPTCHA | 请求过快 | 停；换来源；handoff |
+| Scholar 429/CAPTCHA | 请求过快/机器人检测 | 立即停止并通知；不自动换来源 |
 | CNKI 证书错误 | 本机代理/域名问题 | 用 `oversea.cnki.net` |
-| 万方滑块 | 反爬 | handoff |
+| 万方滑块 | 机器人检测 | 立即停止并通知；用户同意后再 handoff |
 | WoS 导览弹窗挡住 | 首次访问 | 点 Close this tour |
 | Zotero 401 | 授权未给/单次 key 用完 | 重新 `authorize`，让用户点 Always Allow |
 | Zotero 412 | Server ID 变了 | 脚本会自动刷新；再失败就重启 Zotero |
