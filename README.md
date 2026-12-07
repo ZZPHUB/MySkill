@@ -19,6 +19,7 @@ MySkill/
 
 | Skill | 用途 |
 |---|---|
+| `GetPaper` | 用真实浏览器检索、下载论文并归档到 Zotero |
 | `ReadPaper` | 读论文并生成带原文页码索引的 Zotero 中文笔记 |
 
 ## 换机恢复
