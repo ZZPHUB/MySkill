@@ -11,6 +11,10 @@ MySkill/
 ├── Scripts/
 │   └── RestoreSkills.sh
 └── Skills/
+    ├── GetPaper/
+    │   ├── SKILL.md
+    │   ├── References/
+    │   └── Scripts/
     └── ReadPaper/
         ├── SKILL.md
         ├── References/
@@ -55,6 +59,7 @@ cd ~/Workspace/MySkill
 
 ```sh
 mkdir -p ~/.config/opencode/skills
+ln -s ~/Workspace/MySkill/Skills/GetPaper ~/.config/opencode/skills/GetPaper
 ln -s ~/Workspace/MySkill/Skills/ReadPaper ~/.config/opencode/skills/ReadPaper
 ```
 
@@ -83,5 +88,5 @@ Skill 的 ID 由目录名决定，调用时使用 `@<SkillName>`。
 ## 安全
 
 - 不要提交 `ZoteroLocalApi.json`、API Key 或其他凭据。
-- `ReadPaper` 从 `~/.config/opencode/ZoteroLocalApi.json` 读取 Zotero 配置，该文件在本仓库之外。
+- `GetPaper` 和 `ReadPaper` 都从 `~/.config/opencode/ZoteroLocalApi.json` 读取 Zotero 配置，该文件在本仓库之外。
 - `--Force` 生成的 `.Backup-<时间戳>/` 是隐藏目录，OpenCode 会跳过它。
