@@ -24,7 +24,7 @@ MySkill/
 ## 换机恢复
 
 ```sh
-git clone <你的仓库地址> ~/Workspace/MySkill
+git clone git@github.com:ZZPHUB/MySkill.git ~/Workspace/MySkill
 cd ~/Workspace/MySkill
 ./Scripts/RestoreSkills.sh
 ```
